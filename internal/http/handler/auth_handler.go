@@ -54,12 +54,12 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(&createReq); err != nil {
-		h.writeJSONError(w, http.StatusBadRequest, user.ErrInvalidArgument.Error())
+		writeJSONError(w, http.StatusBadRequest, user.ErrInvalidArgument.Error())
 		return
 	}
 
 	if createReq.Username == nil || createReq.Email == nil {
-		h.writeJSONError(w, http.StatusBadRequest, user.ErrInvalidArgument.Error())
+		writeJSONError(w, http.StatusBadRequest, user.ErrInvalidArgument.Error())
 		return
 	}
 
@@ -74,7 +74,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 	session, err := h.authSvc.Register(ctx, &createReq)
 	if err != nil {
-		h.writeJSONError(w, http.StatusBadRequest, err.Error())
+		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -89,7 +89,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 	http.SetCookie(w, &cookie)
 
-	h.writeJSON(w, http.StatusCreated, map[string]any{
+	writeJSON(w, http.StatusCreated, map[string]any{
 		"message": "registered succesfully",
 		"user_id": session.UserID,
 	})
@@ -111,7 +111,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(&loginReq); err != nil {
-		h.writeJSONError(w, http.StatusBadRequest, user.ErrInvalidArgument.Error())
+		writeJSONError(w, http.StatusBadRequest, user.ErrInvalidArgument.Error())
 		return
 	}
 
@@ -137,7 +137,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	session, err := h.authSvc.Login(ctx, &loginInput)
 	log.Print(err)
 	if err != nil {
-		h.writeJSONError(w, http.StatusUnauthorized, "Invalid email/username or password")
+		writeJSONError(w, http.StatusUnauthorized, "Invalid email/username or password")
 		return
 	}
 
@@ -152,7 +152,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	http.SetCookie(w, &cookie)
 
-	h.writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "logged in successfully",
 		"user_id": session.UserID,
 	})
@@ -162,12 +162,12 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	sessionID, ok := r.Context().Value(middleware.CookieIDKey).(uuid.UUID)
 	log.Println(sessionID)
 	if !ok {
-		h.writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
+		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
 
 	if err := h.authSvc.Logout(r.Context(), sessionID); err != nil {
-		h.writeJSONError(w, http.StatusInternalServerError, "failed to logout")
+		writeJSONError(w, http.StatusInternalServerError, "failed to logout")
 		return
 	}
 
@@ -180,7 +180,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	h.writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "logged out successfully",
 	})
 }
@@ -192,13 +192,13 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(&changePasswordReq); err != nil {
-		h.writeJSONError(w, http.StatusBadRequest, user.ErrInvalidCredentials.Error())
+		writeJSONError(w, http.StatusBadRequest, user.ErrInvalidCredentials.Error())
 		return
 	}
 
 	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
 	if !ok {
-		h.writeJSONError(w, http.StatusUnauthorized, "Unathorized")
+		writeJSONError(w, http.StatusUnauthorized, "Unathorized")
 		return
 	}
 
@@ -207,7 +207,7 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 
 	session, err := h.authSvc.ChangePassword(ctx, userID, changePasswordReq.OldPassword, changePasswordReq.NewPassword)
 	if err != nil {
-		h.writeJSONError(w, http.StatusBadRequest, "change password failed")
+		writeJSONError(w, http.StatusBadRequest, "change password failed")
 		return
 	}
 
@@ -222,28 +222,7 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 
 	http.SetCookie(w, &cookie)
 
-	h.writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "password changed successfully",
 	})
-}
-
-// ============== Helper Methods ===============
-
-func (h *AuthHandler) writeJSON(w http.ResponseWriter, statusCode int, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusCode)
-
-	_ = json.NewEncoder(w).Encode(data)
-}
-
-func (h *AuthHandler) writeJSONError(w http.ResponseWriter, errorCode int, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(errorCode)
-
-	errRes := dto.ErrResponse{
-		Error:     message,
-		ErrorCode: errorCode,
-	}
-
-	_ = json.NewEncoder(w).Encode(errRes)
 }

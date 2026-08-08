@@ -27,8 +27,33 @@
 </header>
 
 <main>
-    <h1>Welcome!</h1>
-    
+    <h1>Welcome to the HackMe!</h1>
+    <div class="filter-post">
+        <label>Search</label>
+        <input type="text" id="searchInput" placeholder="search">
+    </div>
+
+     <div class="filter-post">
+        <label>Category</label>
+    </div>
+
+    <div class="filter-btn">
+        <button>search</button>
+    </div>
+    <h3>Posts</h3>
+    <div class="post-container">
+        {{range .Posts}}
+        <a href="/post/{{.ID}}" class="post-link">
+            <div class="post-card">
+                <h3 class="post-title">{{.Title}}</h3>
+
+                <div class="content-section">{{.Content}}</div>
+            </div>
+        </a>
+        {{else}}
+            <h2>No Posts found</h2>
+        {{end}}
+    </div>
 </main>
 
 <script>

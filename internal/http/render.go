@@ -4,6 +4,8 @@ import (
 	"html/template"
 	"net/http"
 	"strconv"
+
+	"01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/post"
 )
 
 type ErrorData struct {
@@ -12,13 +14,18 @@ type ErrorData struct {
 	StatusCode string
 }
 
-func Render(w http.ResponseWriter, name string, data map[string]any, errData *ErrorData, tmpl *template.Template) {
+type HomePageData struct {
+	Posts           []post.Post
+	IsAuthenticated map[string]any
+}
+
+func Render(w http.ResponseWriter, name string, data *HomePageData, errData *ErrorData, tmpl *template.Template) {
 	if errData != nil {
-		tmpl.Execute(w, errData)
+		tmpl.ExecuteTemplate(w, "error", errData)
 		return
 	}
 
-	if data != nil {
+	if data.IsAuthenticated != nil && data != nil {
 		tmpl.ExecuteTemplate(w, name, data)
 		return
 	}
