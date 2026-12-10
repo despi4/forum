@@ -19,7 +19,7 @@ func NewPostReactionService(repo domain.PostReactionRepository) *PostReactionSer
 var _ domain.PostReactionService = (*PostReactionService)(nil)
 
 func (s *PostReactionService) SetPostReaction(ctx context.Context, reactionType domain.ReactionType, userID, postID uuid.UUID) error {
-	if isNil := service.CheckUUID(userID, postID); !isNil {
+	if isNil := service.CheckUUID(userID, postID); !isNil || (reactionType != domain.Like && reactionType != domain.Dislike) {
 		return domain.ErrInvalidArgument
 	}
 
@@ -49,12 +49,12 @@ func (s *PostReactionService) GetPostReaction(ctx context.Context, userID, postI
 	return postReaction, nil
 }
 
-func (s *PostReactionService) DeletePostReaction(ctx context.Context, userID, commentID uuid.UUID) error {
-	if isNil := service.CheckUUID(userID, commentID); !isNil {
+func (s *PostReactionService) DeletePostReaction(ctx context.Context, userID, postID uuid.UUID) error {
+	if isNil := service.CheckUUID(userID, postID); !isNil {
 		return domain.ErrInvalidArgument
 	}
 
-	reaction, err := s.GetPostReaction(ctx, userID, commentID)
+	reaction, err := s.GetPostReaction(ctx, userID, postID)
 	if err != nil {
 		return err
 	}
@@ -70,12 +70,12 @@ func (s *PostReactionService) DeletePostReaction(ctx context.Context, userID, co
 	return s.postReactionRepo.Delete(ctx, reaction.ID)
 }
 
-func (s *PostReactionService) CountPostReactions(ctx context.Context, commentID uuid.UUID) (*domain.ReactionsCount, error) {
-	if isNil := service.CheckUUID(commentID); !isNil {
+func (s *PostReactionService) CountPostReactions(ctx context.Context, postID uuid.UUID) (*domain.ReactionsCount, error) {
+	if isNil := service.CheckUUID(postID); !isNil {
 		return nil, domain.ErrInvalidArgument
 	}
 
-	count, err := s.postReactionRepo.Count(ctx, commentID)
+	count, err := s.postReactionRepo.Count(ctx, postID)
 	if err != nil {
 		return nil, err
 	}

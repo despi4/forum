@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	domain "01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/user"
 	"01.tomorrow-school.ai/git/amadiuly/forum/internal/repository"
@@ -369,6 +370,7 @@ func buildUpdateUserQuery(params domain.UserUpdate, id uuid.UUID) (string, []any
 		return "", nil, fmt.Errorf("no fields to update user")
 	}
 
+	q.AddSet("updated_at = ?", time.Now().UTC())
 	q.AddWhere("id = ?", id)
 
 	sb.WriteString(q.BuildSet())

@@ -19,7 +19,7 @@ func NewCommentReactionService(repo domain.CommentReactionRepository) *CommentRe
 var _ domain.CommentReactionService = (*CommentReactionService)(nil)
 
 func (s *CommentReactionService) SetCommentReaction(ctx context.Context, reactionType domain.ReactionType, userID, commentID uuid.UUID) error {
-	if isNil := service.CheckUUID(userID, commentID); !isNil {
+	if isNil := service.CheckUUID(userID, commentID); !isNil || (reactionType != domain.Like && reactionType != domain.Dislike) {
 		return domain.ErrInvalidArgument
 	}
 

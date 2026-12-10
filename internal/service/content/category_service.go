@@ -13,7 +13,7 @@ type CategoryService struct {
 	categoryRepo domain.CategoryRepository
 }
 
-func NewAuthService(categoryRepo domain.CategoryRepository) *CategoryService {
+func NewCategoryService(categoryRepo domain.CategoryRepository) *CategoryService {
 	return &CategoryService{categoryRepo: categoryRepo}
 }
 
@@ -37,6 +37,9 @@ func (s *CategoryService) ListCategories(ctx context.Context, search string) ([]
 
 // admin only
 func (s *CategoryService) CreateCategory(ctx context.Context, categoryName string) error {
+	if strings.TrimSpace(categoryName) == "" || len(strings.TrimSpace(categoryName)) > 80 {
+		return domain.ErrInvalidArgument
+	}
 	newCategory := domain.Category{
 		Name: service.Capitalize(strings.TrimSpace(categoryName)),
 	}
@@ -50,6 +53,9 @@ func (s *CategoryService) CreateCategory(ctx context.Context, categoryName strin
 }
 
 func (s *CategoryService) UpdateCategory(ctx context.Context, categoryName string, categoryID uuid.UUID) error {
+	if strings.TrimSpace(categoryName) == "" || len(strings.TrimSpace(categoryName)) > 80 {
+		return domain.ErrInvalidArgument
+	}
 	categoryName = service.Capitalize(strings.TrimSpace(categoryName))
 
 	if isNil := service.CheckUUID(categoryID); !isNil {

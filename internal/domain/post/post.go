@@ -41,6 +41,7 @@ type UpdatePost struct {
 }
 
 type CreatePost struct {
+	ID       uuid.UUID
 	UserID   uuid.UUID
 	Title    string
 	Content  string

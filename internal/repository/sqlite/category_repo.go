@@ -30,20 +30,22 @@ func (r *CategoryRepo) List(ctx context.Context, search *string) ([]domain.Categ
 		from categories
 	`
 
-	var arg any
+	var args []any
 
 	if search != nil && strings.TrimSpace(*search) != "" {
 		searchString := "%" + strings.TrimSpace(*search) + "%"
-		arg = searchString
-		query = query + "(name like ?)"
+		args = append(args, searchString)
+		query = query + " WHERE name LIKE ?"
 	}
 
-	query += "where by created_at desc, id desc;"
+	query += " ORDER BY created_at desc, id desc;"
 
-	rows, err := db.QueryContext(ctx, query, search, arg)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("get categories failed: %w", err)
 	}
+
+	defer rows.Close()
 
 	categories := make([]domain.Category, 0)
 
@@ -85,7 +87,7 @@ func (r *CategoryRepo) Create(ctx context.Context, category *domain.Category) er
 	name := strings.TrimSpace(category.Name)
 
 	if name == "" {
-		return fmt.Errorf("category name is required")
+		return domain.ErrInvalidArgument
 	}
 
 	err := db.QueryRowContext(ctx, query, category.ID, name).Scan(
@@ -95,6 +97,10 @@ func (r *CategoryRepo) Create(ctx context.Context, category *domain.Category) er
 	)
 
 	if err != nil {
+		var sqlErr gosqlite3.Error
+		if errors.As(err, &sqlErr) && sqlErr.ExtendedCode == gosqlite3.ErrConstraintUnique {
+			return domain.ErrCategoryExists
+		}
 		return fmt.Errorf("create category failed category_id=(%s): %w", category.ID, err)
 	}
 
@@ -111,7 +117,7 @@ func (r *CategoryRepo) Update(ctx context.Context, name string, categoryID uuid.
 
 	name = strings.TrimSpace(name)
 
-	_, err := db.ExecContext(ctx, query, categoryID, name)
+	res, err := db.ExecContext(ctx, query, name, categoryID)
 	if err != nil {
 		var sqlErr gosqlite3.Error
 		if errors.As(err, &sqlErr) {
@@ -127,6 +133,13 @@ func (r *CategoryRepo) Update(ctx context.Context, name string, categoryID uuid.
 		return fmt.Errorf("update category failed by category_id=(%s), %w", categoryID, err)
 	}
 
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("category rows affected: %w", err)
+	}
+	if rows == 0 {
+		return domain.ErrCategoryNotFound
+	}
 	return nil
 }
 

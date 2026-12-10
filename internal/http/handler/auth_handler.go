@@ -2,9 +2,7 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"html/template"
-	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -50,11 +48,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 	var createReq auth.UserInput
 
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-
-	if err := decoder.Decode(&createReq); err != nil {
-		writeJSONError(w, http.StatusBadRequest, user.ErrInvalidArgument.Error())
+	if !decodeJSON(w, r, &createReq) {
 		return
 	}
 
@@ -74,7 +68,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 	session, err := h.authSvc.Register(ctx, &createReq)
 	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 
@@ -107,15 +101,9 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		loginInput auth.UserInput
 	)
 
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-
-	if err := decoder.Decode(&loginReq); err != nil {
-		writeJSONError(w, http.StatusBadRequest, user.ErrInvalidArgument.Error())
+	if !decodeJSON(w, r, &loginReq) {
 		return
 	}
-
-	log.Printf("LOGIN INPUT: %+v", loginReq)
 
 	loginReq.UsernameOrEmail = strings.TrimSpace(loginReq.UsernameOrEmail)
 
@@ -135,7 +123,6 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	session, err := h.authSvc.Login(ctx, &loginInput)
-	log.Print(err)
 	if err != nil {
 		writeJSONError(w, http.StatusUnauthorized, "Invalid email/username or password")
 		return
@@ -160,7 +147,6 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	sessionID, ok := r.Context().Value(middleware.CookieIDKey).(uuid.UUID)
-	log.Println(sessionID)
 	if !ok {
 		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
 		return
@@ -188,11 +174,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	var changePasswordReq dto.ChangePasswordRequest
 
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-
-	if err := decoder.Decode(&changePasswordReq); err != nil {
-		writeJSONError(w, http.StatusBadRequest, user.ErrInvalidCredentials.Error())
+	if !decodeJSON(w, r, &changePasswordReq) {
 		return
 	}
 
@@ -207,7 +189,7 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 
 	session, err := h.authSvc.ChangePassword(ctx, userID, changePasswordReq.OldPassword, changePasswordReq.NewPassword)
 	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, "change password failed")
+		writeServiceError(w, err)
 		return
 	}
 

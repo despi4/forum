@@ -58,10 +58,7 @@
         .getElementById("password")
         .value;
 
-      console.log("SEND LOGIN:", {
-        usernameOrEmail: usernameOrEmail,
-        password: password,
-      });
+
 
       try {
         const response = await fetch("/auth/login", {

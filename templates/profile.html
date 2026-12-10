@@ -1,137 +1,62 @@
 {{define "profile"}}
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Profile</title>
-</head>
+<head>{{template "head"}}<title>My profile</title></head>
 <body>
-    <h1>HackMe</h1>
-    <p>Pfp: </p>
-    <p>Username: </p>
-    <p>Email: </p>
- 
-    <form id="changePasswordForm">
-    <div>
-      <label for="oldPassword">Old Password</label><br />
-      <input
-        id="oldPassword"
-        name="oldPassword"
-        type="password"
-        autocomplete="current-password"
-        required
-      />
-    </div>
-
-    <div>
-        <label for="oldPassword2">Old Password</label><br />
-      <input
-        id="oldPassword2"
-        name="oldPassword2"
-        type="password"
-        autocomplete="current-password"
-        required
-      />
-    </div>
-
-    <div>
-      <label for="newPassword">New Password</label><br />
-      <input
-        id="newPassword"
-        name="newPassword"
-        type="password"
-        autocomplete="current-password"
-        required
-      />
-    </div>
-
-    <br/>
-
-    <button type="submit">Change Password</button>
-    </form>
-    <p id="successMessage" style="color: green;"></p>
-
-    <p id="errorMessage" style="color: red;"></p>
-
-    <script>
-        const form = document.getElementById("changePasswordForm");
-        const errorMessage = document.getElementById("errorMessage");
-        const successMessage = document.getElementById("successMessage");
-
-        form.addEventListener("submit", async function (event) {
-            event.preventDefault();
-
-            errorMessage.textContent = "";
-            successMessage.textContent = "";
-
-            const oldPassword = document
-                .getElementById("oldPassword")
-                .value;
-            
-            const oldPassword2 = document
-                .getElementById("oldPassword2")
-                .value;
-
-            if (oldPassword !== oldPassword2) {
-                errorMessage.textContent = "Old passwords are not the same";
-                return;
-            }
-
-            const newPassword = document
-                .getElementById("newPassword")
-                .value;
-
-            console.log("CHANGE PASSWORD:", {
-                oldPassword: oldPassword,
-                newPassword: newPassword,
-            });
-
-            try {
-                const response = await fetch("/profile/change-password", {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    credentials: "include",
-                    body: JSON.stringify({
-                        oldPassword: oldPassword,
-                        newPassword: newPassword,
-                    }),
-                });
-
-                if (!response.ok) {
-                    const errorData = await response.json().catch(() => null);
-
-                    if (errorData?.error === "change password failed") {
-                        if (length(newPassword) < 6) {
-                            errorMessage.textContent = "password must have at least 6 characters";
-                        } else if (length(newPassword) > 50) {
-                            errorMessage.textContent = "password must have not more than 50 characters";
-                        }
-                        return;
-                    }
-
-                    if (errorData?.error === "invalid argument") {
-                        errorMessage.textContent = "New password is invalid";
-                        return;
-                    }
-
-                    errorMessage.textContent = errorData?.error || "Something went wrong";
-                    return;
-                } else {
-                    successMessage.textContent = "password changed";
-                }
-
-                const data = await response.json().catch(() => null);
-
-                console.log("CHANGE PASSWORD SUCCESS:", data);
-            } catch (error) {
-                console.error("ERROR:", error);
-                errorMessage.textContent = "Server connection error";
-            }
-        })
-    </script>
+{{template "nav" .}}
+<main>
+ <h1>My profile</h1>
+ <p>Username: {{.User.Username}}</p><p>Email: {{.User.Email}}</p>
+ <p>Visibility: {{.User.Visibility}}</p>
+ <p><a href="/home?author={{.User.ID}}">My posts</a> · <a href="/home">Back to home</a></p>
+ <section class="panel">
+  <h2>Edit profile</h2>
+  <form id="profileForm">
+   <label for="username">Username</label><input id="username" name="username" value="{{.User.Username}}" minlength="3" maxlength="35" pattern="[A-Za-z0-9_-]+" required>
+   <label for="email">Email</label><input id="email" name="email" type="email" value="{{.User.Email}}" minlength="6" maxlength="50" required>
+   <label for="visibility">Visibility</label><select id="visibility" name="visibility">
+    <option value="public" {{if eq .User.Visibility "public"}}selected{{end}}>Public</option>
+    <option value="private" {{if eq .User.Visibility "private"}}selected{{end}}>Private</option>
+   </select>
+   <button type="submit">Save profile</button>
+  </form>
+ </section>
+ <section class="panel">
+  <h2>Change password</h2>
+  <form id="changePasswordForm">
+   <label for="oldPassword">Current password</label><input id="oldPassword" name="oldPassword" type="password" autocomplete="current-password" required>
+   <label for="newPassword">New password</label><input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="6" maxlength="50" required>
+   <label for="confirmPassword">Confirm new password</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="6" maxlength="50" required>
+   <button type="submit">Change password</button>
+  </form>
+  <p id="successMessage" role="status"></p>
+ </section>
+ <button type="button" data-delete-url="/profile" data-redirect="/home" data-confirm="Delete your account, posts, comments and reactions permanently?">Delete account</button>
+</main>
+{{template "client"}}
+<script>
+const profileForm = document.getElementById('profileForm');
+profileForm.addEventListener('submit', event => {
+ event.preventDefault();
+ perform(async () => {
+  await requestJSON('/profile', 'PUT', Object.fromEntries(new FormData(profileForm)));
+  window.location.reload();
+ });
+});
+const passwordForm = document.getElementById('changePasswordForm');
+passwordForm.addEventListener('submit', event => {
+ event.preventDefault();
+ document.getElementById('successMessage').textContent = '';
+ perform(async () => {
+  const newPassword = document.getElementById('newPassword').value;
+  if (newPassword.length < 6 || newPassword.length > 50) throw new Error('Password must be 6–50 characters.');
+  if (newPassword !== document.getElementById('confirmPassword').value) throw new Error('New passwords do not match.');
+  await requestJSON('/profile/change-password', 'PUT', {oldPassword: document.getElementById('oldPassword').value, newPassword});
+  passwordForm.reset();
+  document.getElementById('successMessage').textContent = 'Password changed.';
+ });
+});
+</script>
 </body>
 </html>
 {{end}}

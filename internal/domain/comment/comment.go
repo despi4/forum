@@ -17,6 +17,7 @@ type Comment struct {
 }
 
 type CreateComment struct {
+	ID      uuid.UUID
 	UserID  uuid.UUID
 	PostID  uuid.UUID
 	Content string

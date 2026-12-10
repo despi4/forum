@@ -10,7 +10,6 @@ import (
 	domain "01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/reaction"
 	"github.com/google/uuid"
 	"github.com/mattn/go-sqlite3"
-	gosqlite3 "github.com/mattn/go-sqlite3"
 )
 
 type CommentReactionRepo struct {
@@ -23,50 +22,37 @@ func NewCommentReactionRepo(db *db.ConnDB) *CommentReactionRepo {
 
 var _ domain.CommentReactionRepository = (*CommentReactionRepo)(nil)
 
+// Set toggles an identical reaction off and replaces an opposite reaction atomically.
 func (r *CommentReactionRepo) Set(ctx context.Context, reaction *domain.CommentReaction) error {
-	db := r.db.GetDB()
-
-	query := `
-		insert into comment_reactions (id, user_id, comment_id, reaction_type)
-		values (?, ?, ?, ?)
-		returning id, user_id, comment_id, reaction_type, created_at;
-	`
-
-	if reaction.ID == uuid.Nil {
-		reaction.ID = uuid.New()
+	if reaction == nil || reaction.UserID == uuid.Nil || reaction.CommentID == uuid.Nil || (reaction.Type != domain.Like && reaction.Type != domain.Dislike) {
+		return domain.ErrInvalidArgument
 	}
-
-	if reaction.UserID == uuid.Nil {
-		return fmt.Errorf("user_id is reqruied")
-	}
-
-	if reaction.CommentID == uuid.Nil {
-		return fmt.Errorf("comment_id is required")
-	}
-
-	if reaction.Type == 0 {
-		reaction.Type = 1
-	}
-
-	err := db.QueryRowContext(ctx, query, reaction.ID, reaction.UserID, reaction.CommentID, reaction.Type).Scan(
-		&reaction.ID,
-		&reaction.UserID,
-		&reaction.CommentID,
-		&reaction.Type,
-		&reaction.CreatedAt,
-	)
+	tx, err := r.db.GetDB().BeginTx(ctx, nil)
 	if err != nil {
-		var sqlErr gosqlite3.Error
-		if errors.As(err, &sqlErr) {
-			if sqlErr.ExtendedCode == gosqlite3.ErrConstraintUnique {
-				return domain.ErrReactionAlreadyExists
-			}
-		}
-
-		return fmt.Errorf("create comment reaction failed reaction_id=(%s): %w", reaction.ID, err)
+		return fmt.Errorf("begin reaction: %w", err)
 	}
-
-	return nil
+	defer tx.Rollback()
+	var existing domain.CommentReaction
+	err = tx.QueryRowContext(ctx, `SELECT id, reaction_type, created_at FROM comment_reactions WHERE user_id = ? AND comment_id = ?`, reaction.UserID, reaction.CommentID).Scan(&existing.ID, &existing.Type, &existing.CreatedAt)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		reaction.ID = uuid.New()
+		err = tx.QueryRowContext(ctx, `INSERT INTO comment_reactions (id, user_id, comment_id, reaction_type) VALUES (?, ?, ?, ?) RETURNING created_at`, reaction.ID, reaction.UserID, reaction.CommentID, reaction.Type).Scan(&reaction.CreatedAt)
+	case err != nil:
+		return fmt.Errorf("find reaction: %w", err)
+	case existing.Type == reaction.Type:
+		_, err = tx.ExecContext(ctx, `DELETE FROM comment_reactions WHERE id = ?`, existing.ID)
+		reaction.ID = existing.ID
+		reaction.Type = 0
+	default:
+		_, err = tx.ExecContext(ctx, `UPDATE comment_reactions SET reaction_type = ? WHERE id = ?`, reaction.Type, existing.ID)
+		reaction.ID = existing.ID
+		reaction.CreatedAt = existing.CreatedAt
+	}
+	if err != nil {
+		return fmt.Errorf("set reaction: %w", err)
+	}
+	return tx.Commit()
 }
 
 func (r *CommentReactionRepo) GetByUserAndComment(ctx context.Context, userID, commentID uuid.UUID) (*domain.CommentReaction, error) {

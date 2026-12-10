@@ -11,6 +11,9 @@ func Ptr[T any](v T) *T {
 }
 
 func Capitalize(something string) string {
+	if something == "" {
+		return ""
+	}
 	something = strings.ToLower(something)
 
 	runes := []rune(something)

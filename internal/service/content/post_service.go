@@ -38,7 +38,9 @@ func (s *PostService) CreatePost(ctx context.Context, post *domain.CreatePost) e
 	}
 
 	err := s.postRepo.Create(ctx, &newPost)
-
+	if err == nil {
+		post.ID = newPost.ID
+	}
 	return err
 }
 
@@ -60,6 +62,10 @@ func (s *PostService) GetByID(ctx context.Context, id uuid.UUID) (*domain.Post, 
 }
 
 func (s *PostService) UpdateMyPost(ctx context.Context, actorID uuid.UUID, postID uuid.UUID, updatedPost domain.UpdatePost) error {
+	return s.UpdatePost(ctx, actorID, user.RoleUser, postID, updatedPost)
+}
+
+func (s *PostService) UpdatePost(ctx context.Context, actorID uuid.UUID, actorRole user.Role, postID uuid.UUID, updatedPost domain.UpdatePost) error {
 	if isValid := service.CheckUUID(actorID, postID); !isValid {
 		return domain.ErrInvalidArgument
 	}
@@ -73,7 +79,7 @@ func (s *PostService) UpdateMyPost(ctx context.Context, actorID uuid.UUID, postI
 		return domain.ErrPostNotFound
 	}
 
-	if post.AuthorID != actorID {
+	if post.AuthorID != actorID && actorRole != user.RoleAdmin {
 		return domain.ErrForbidden
 	}
 

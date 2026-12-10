@@ -9,6 +9,7 @@ import (
 	"time"
 
 	domain "01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/auth"
+	"01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/user"
 	"01.tomorrow-school.ai/git/amadiuly/forum/internal/http/dto"
 	"github.com/google/uuid"
 )
@@ -102,11 +103,26 @@ func GuestMiddleware(authSvc domain.AuthService, next http.Handler) http.Handler
 	})
 }
 
-// func RoleMiddleware(next http.Handler) http.Handler {
-// 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-
-// 	})
-// }
+// RoleMiddleware must run after AuthMiddleware and resolves the role from the database.
+func RoleMiddleware(users user.UserService, role user.Role, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, ok := r.Context().Value(UserIDKey).(uuid.UUID)
+		if !ok {
+			writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
+			return
+		}
+		current, err := users.GetMe(r.Context(), id)
+		if err != nil {
+			writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
+			return
+		}
+		if current.Role != role {
+			writeJSONError(w, http.StatusForbidden, "Forbidden")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func writeJSONError(w http.ResponseWriter, statusCode int, message string) {
 	w.Header().Set("Content-Type", "application/json")

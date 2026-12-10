@@ -1,0 +1,39 @@
+{{define "categories"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>{{template "head"}}<title>Manage categories</title></head>
+<body>
+{{template "nav" .}}
+<main>
+ <h1>Manage categories</h1>
+ <form id="createCategoryForm">
+  <label for="newCategory">New category</label><input id="newCategory" name="name" maxlength="80" required>
+  <button type="submit">Create category</button>
+ </form>
+ {{range .Categories}}
+ <article>
+  <form class="categoryForm" data-url="/categories/{{.ID}}">
+   <label for="category-{{.ID}}">Category name</label><input id="category-{{.ID}}" name="name" value="{{.Name}}" maxlength="80" required>
+   <button type="submit">Save</button>
+  </form>
+  <p><button type="button" data-delete-url="/categories/{{.ID}}" data-confirm="Delete this category and all its posts and comments?">Delete category</button></p>
+ </article>
+ {{else}}<p>No categories yet.</p>{{end}}
+</main>
+{{template "client"}}
+<script>
+function categoryForm(form, url, method) {
+ form.addEventListener('submit', event => {
+  event.preventDefault();
+  perform(async () => {
+   await requestJSON(url, method, Object.fromEntries(new FormData(form)));
+   window.location.reload();
+  });
+ });
+}
+categoryForm(document.getElementById('createCategoryForm'), '/categories', 'POST');
+document.querySelectorAll('.categoryForm').forEach(form => categoryForm(form, form.dataset.url, 'PUT'));
+</script>
+</body>
+</html>
+{{end}}

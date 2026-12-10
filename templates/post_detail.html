@@ -1,0 +1,86 @@
+{{define "post_detail"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>{{template "head"}}<title>{{.Post.Title}} — HackMe</title></head>
+<body>
+{{template "nav" .}}
+<main>
+ <article>
+  <h1>{{.Post.Title}}</h1>
+  <p class="muted">By {{.Author}} · {{.Category}} · {{.Post.CreatedAt.Format "02 Jan 2006 15:04"}} UTC</p>
+  <p class="content">{{.Post.Content}}</p>
+  <div class="actions">
+   <span>Likes: {{.Counts.Likes}} · Dislikes: {{.Counts.Dislikes}}</span>
+   {{if .IsAuthenticated}}
+   <button type="button" data-reaction-url="/posts/{{.Post.ID}}/reaction" data-type="1" aria-pressed="{{eq .MyReaction 1}}">Like</button>
+   <button type="button" data-reaction-url="/posts/{{.Post.ID}}/reaction" data-type="-1" aria-pressed="{{eq .MyReaction -1}}">Dislike</button>
+   {{end}}
+  </div>
+  {{if .CanManage}}
+  <details><summary>Edit post</summary>
+   <form id="editPostForm" data-url="/posts/{{.Post.ID}}">
+    <label for="editTitle">Title</label><input id="editTitle" name="title" value="{{.Post.Title}}" minlength="5" maxlength="50" required>
+    <label for="editCategory">Category</label><select id="editCategory" name="categoryID" required>
+     {{range .Categories}}<option value="{{.ID}}" {{if eq (printf "%s" $.Post.CategoryID) (printf "%s" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <label for="editContent">Content</label><textarea id="editContent" name="content" minlength="10" maxlength="400" rows="6" required>{{.Post.Content}}</textarea>
+    <button type="submit">Save post</button>
+   </form>
+  </details>
+  <p><button type="button" data-delete-url="/posts/{{.Post.ID}}" data-redirect="/home" data-confirm="Delete this post and all its comments?">Delete post</button></p>
+  {{end}}
+ </article>
+ <h2>Comments</h2>
+ {{if .IsAuthenticated}}
+ <form id="commentForm" data-url="/posts/{{.Post.ID}}/comments">
+  <label for="commentContent">Add comment</label><textarea id="commentContent" name="content" minlength="10" maxlength="300" rows="3" required></textarea>
+  <button type="submit">Add comment</button>
+ </form>
+ {{else}}<p><a href="/auth/login">Login</a> to comment or react.</p>{{end}}
+ {{range .Comments}}
+ <article id="comment-{{.ID}}">
+  <p class="muted">{{.Author}} · {{.CreatedAt.Format "02 Jan 2006 15:04"}} UTC</p>
+  <p class="content">{{.Content}}</p>
+  <div class="actions">
+   <span>Likes: {{.Counts.Likes}} · Dislikes: {{.Counts.Dislikes}}</span>
+   {{if $.IsAuthenticated}}
+   <button type="button" data-reaction-url="/comments/{{.ID}}/reaction" data-type="1" aria-pressed="{{eq .MyReaction 1}}">Like</button>
+   <button type="button" data-reaction-url="/comments/{{.ID}}/reaction" data-type="-1" aria-pressed="{{eq .MyReaction -1}}">Dislike</button>
+   {{end}}
+  </div>
+  {{if .CanManage}}
+  <details><summary>Edit comment</summary>
+   <form class="editCommentForm" data-url="/comments/{{.ID}}">
+    <label for="edit-comment-{{.ID}}">Comment</label><textarea id="edit-comment-{{.ID}}" name="content" minlength="10" maxlength="300" rows="3" required>{{.Content}}</textarea>
+    <button type="submit">Save comment</button>
+   </form>
+  </details>
+  <p><button type="button" data-delete-url="/comments/{{.ID}}">Delete comment</button></p>
+  {{end}}
+ </article>
+ {{else}}<p>No comments on this page.</p>{{end}}
+ {{template "pagination" .}}
+</main>
+{{template "client"}}
+<script>
+document.querySelectorAll('[data-reaction-url]').forEach(button => button.addEventListener('click', () => perform(async () => {
+ await requestJSON(button.dataset.reactionUrl, 'POST', {type: Number(button.dataset.type)});
+ window.location.reload();
+})));
+function handleForm(form, method) {
+ if (!form) return;
+ form.addEventListener('submit', event => {
+  event.preventDefault();
+  perform(async () => {
+   await requestJSON(form.dataset.url, method, Object.fromEntries(new FormData(form)));
+   window.location.reload();
+  });
+ });
+}
+handleForm(document.getElementById('editPostForm'), 'PUT');
+handleForm(document.getElementById('commentForm'), 'POST');
+document.querySelectorAll('.editCommentForm').forEach(form => handleForm(form, 'PUT'));
+</script>
+</body>
+</html>
+{{end}}

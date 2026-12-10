@@ -1,11 +1,11 @@
 package http
 
 import (
+	"bytes"
 	"html/template"
+	"log"
 	"net/http"
 	"strconv"
-
-	"01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/post"
 )
 
 type ErrorData struct {
@@ -14,36 +14,23 @@ type ErrorData struct {
 	StatusCode string
 }
 
-type HomePageData struct {
-	Posts           []post.Post
-	IsAuthenticated map[string]any
-}
-
-func Render(w http.ResponseWriter, name string, data *HomePageData, errData *ErrorData, tmpl *template.Template) {
+// Render buffers the page so template failures never send a partial success response.
+func Render(w http.ResponseWriter, name string, data any, errData *ErrorData, tmpl *template.Template) {
+	status := http.StatusOK
 	if errData != nil {
-		tmpl.ExecuteTemplate(w, "error", errData)
-		return
-	}
-
-	if data.IsAuthenticated != nil && data != nil {
-		tmpl.ExecuteTemplate(w, name, data)
-		return
-	}
-
-	err := tmpl.ExecuteTemplate(w, name, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-
-		code := strconv.Itoa(http.StatusInternalServerError)
-
-		data := ErrorData{
-			Title:      "Error " + code,
-			Error:      "Internal Server Error",
-			StatusCode: code,
+		name, data = "error", errData
+		status, _ = strconv.Atoi(errData.StatusCode)
+		if status < 400 || status > 599 {
+			status = http.StatusInternalServerError
 		}
-
-		tmpl.ExecuteTemplate(w, "error", data)
 	}
-
-	w.WriteHeader(200)
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, name, data); err != nil {
+		log.Printf("render %s: %v", name, err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = buf.WriteTo(w)
 }

@@ -1,87 +1,31 @@
 {{define "home"}}
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Home</title>
-</head>
+<head>{{template "head"}}<title>HackMe — Home</title></head>
 <body>
-
-<header>
-    <nav>
-        <h1>HackMe</h1>
-
-        <div>
-            <a href="/home">Home</a>
-            <a href="/profile">My Profile</a>
-            <a href="/post">Create Post</a>
-            {{if not .IsAuthenticated}}
-                <a href="auth/login">Login</a>
-                <a href="auth/register">Register</a>
-            {{else}}
-                <button id="logoutBtn" type="button">Logout</button>
-            {{end}}
-        </div>
-    </nav>
-</header>
-
+{{template "nav" .}}
 <main>
-    <h1>Welcome to the HackMe!</h1>
-    <div class="filter-post">
-        <label>Search</label>
-        <input type="text" id="searchInput" placeholder="search">
-    </div>
-
-     <div class="filter-post">
-        <label>Category</label>
-    </div>
-
-    <div class="filter-btn">
-        <button>search</button>
-    </div>
-    <h3>Posts</h3>
-    <div class="post-container">
-        {{range .Posts}}
-        <a href="/post/{{.ID}}" class="post-link">
-            <div class="post-card">
-                <h3 class="post-title">{{.Title}}</h3>
-
-                <div class="content-section">{{.Content}}</div>
-            </div>
-        </a>
-        {{else}}
-            <h2>No Posts found</h2>
-        {{end}}
-    </div>
+ <h1>Welcome to HackMe</h1>
+ <form method="get" action="/home" class="filters">
+  <div><label for="searchInput">Search</label><input type="search" id="searchInput" name="search" value="{{.Search}}" placeholder="Title or content"></div>
+  <div><label for="category">Category</label><select id="category" name="category">
+   <option value="">All categories</option>
+   {{range .Categories}}<option value="{{.ID}}" {{if eq $.CategoryID (printf "%s" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select></div>
+  <div><label for="sort">Sort</label><select id="sort" name="sort">
+   <option value="created_desc">Newest first</option><option value="created_asc" {{if eq .Sort "created_asc"}}selected{{end}}>Oldest first</option>
+  </select></div>
+  {{if .AuthorID}}<input type="hidden" name="author" value="{{.AuthorID}}">{{end}}
+  <input type="hidden" name="limit" value="{{.Limit}}">
+  <button type="submit">Search</button><a href="/home">Reset</a>
+ </form>
+ <h2>Posts</h2>
+ {{range .Posts}}
+ <article><h3><a href="/post/{{.ID}}">{{.Title}}</a></h3><p class="content">{{.Content}}</p><time class="muted">{{.CreatedAt.Format "02 Jan 2006 15:04"}} UTC</time></article>
+ {{else}}<p>No posts found.</p>{{end}}
+ {{template "pagination" .}}
 </main>
-
-<script>
-const logoutBtn = document.getElementById("logoutBtn");
-
-logoutBtn.addEventListener("click", async () => {
-    const confirmLogout = confirm("Do you want to logout?");
-
-    if (!confirmLogout) return;
-
-    try {
-        const res = await fetch("/auth/logout", {
-            method: "POST",
-            credentials: "include"
-        });
-
-        if (res.ok) {
-            window.location.href = "/auth/login";
-            return;
-        }
-
-        alert("Logout failed");
-    } catch (err) {
-        alert("Network error");
-    }
-});
-</script>
-
+{{template "client"}}
 </body>
 </html>
 {{end}}

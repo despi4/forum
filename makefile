@@ -1,11 +1,10 @@
-RUN_PATH=cmd/api/main.go
-DEV_PATH=cmd/run-dev/main.go
-
-dev:
-	go run ./$(DEV_PATH)
+.PHONY: run dev test
 
 run:
-	go run ./$(RUN_PATH)
+	go run ./cmd/forum
 
-see:
-	docker ps
+dev: run
+
+test:
+	go test ./...
+	go vet ./...

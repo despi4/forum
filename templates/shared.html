@@ -1,0 +1,66 @@
+{{define "head"}}
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { font-family: system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 24px; color: #20252b; line-height: 1.5; }
+nav, .actions, .filters, .pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+nav { border-bottom: 1px solid #ddd; padding-bottom: 16px; margin-bottom: 24px; }
+nav strong { margin-right: auto; } a { color: #245eb5; } button, input, select, textarea { font: inherit; padding: 8px; }
+button { cursor: pointer; } button[aria-pressed="true"] { background: #d8e8ff; border-color: #245eb5; }
+label { display: block; margin-top: 12px; } textarea { display: block; width: min(100%, 620px); box-sizing: border-box; }
+article, .panel { border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin: 20px 0; }
+.content { white-space: pre-wrap; overflow-wrap: anywhere; } .muted { color: #59616b; } .error { color: #a31515; }
+form button[type="submit"] { margin-top: 16px; } .pagination { margin-top: 24px; }
+</style>
+{{end}}
+
+{{define "nav"}}
+<nav aria-label="Main navigation">
+ <strong><a href="/home">HackMe</a></strong>
+ <a href="/home">Home</a>
+ {{if .IsAuthenticated}}
+ <a href="/post">Create post</a><a href="/profile">My profile</a>
+ {{if .IsAdmin}}<a href="/admin/categories">Categories</a>{{end}}
+ <button id="logoutBtn" type="button">Logout</button>
+ {{else}}
+ <a href="/auth/login">Login</a><a href="/auth/register">Register</a>
+ {{end}}
+</nav>
+<p id="message" role="status" class="error"></p>
+{{end}}
+
+{{define "pagination"}}
+<nav class="pagination" aria-label="Pagination">
+ {{if .PreviousURL}}<a href="{{.PreviousURL}}" rel="prev">Previous</a>{{end}}
+ {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Next</a>{{end}}
+</nav>
+{{end}}
+
+{{define "client"}}
+<script>
+async function requestJSON(url, method, body) {
+ const options = {method, credentials: 'same-origin', headers: {}};
+ if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
+ const response = await fetch(url, options);
+ const data = response.status === 204 ? null : await response.json().catch(() => null);
+ if (!response.ok) throw new Error(data?.error || 'Request failed (' + response.status + ')');
+ return data;
+}
+async function perform(action) {
+ const message = document.getElementById('message');
+ if (message) message.textContent = '';
+ try { await action(); } catch (error) { if (message) message.textContent = error.message; }
+}
+const logoutBtn = document.getElementById('logoutBtn');
+if (logoutBtn) logoutBtn.addEventListener('click', () => perform(async () => {
+ await requestJSON('/auth/logout', 'POST'); window.location.href = '/home';
+}));
+document.querySelectorAll('[data-delete-url]').forEach(button => button.addEventListener('click', () => {
+ if (!confirm(button.dataset.confirm || 'Delete this item?')) return;
+ perform(async () => {
+  await requestJSON(button.dataset.deleteUrl, 'DELETE');
+  if (button.dataset.redirect) window.location.href = button.dataset.redirect; else window.location.reload();
+ });
+}));
+</script>
+{{end}}

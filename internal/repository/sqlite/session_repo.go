@@ -238,7 +238,7 @@ func (r *SessionRepo) CreateUserWithSession(
 	}
 
 	if err := tx.Commit(); err != nil {
-		return domain.Session{}, nil
+		return domain.Session{}, err
 	}
 
 	return session, nil

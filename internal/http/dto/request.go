@@ -1,10 +1,6 @@
 package dto
 
-import (
-	"time"
-
-	"01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/category"
-)
+import "github.com/google/uuid"
 
 type SingInRequest struct {
 	UsernameOrEmail string `json:"usernameOrEmail"`
@@ -17,9 +13,7 @@ type ChangePasswordRequest struct {
 }
 
 type CreatePostRequest struct {
-	Title   string `json:"title"`
-	Content string `json:"content"`
-	AuthorID  string `json:"authorID"`
-	CreatedAt  time.Time `json:"createdAt"`
-	CategoryID category.Category `json:"categoryID"`
+	Title      string    `json:"title"`
+	Content    string    `json:"content"`
+	CategoryID uuid.UUID `json:"categoryID"`
 }

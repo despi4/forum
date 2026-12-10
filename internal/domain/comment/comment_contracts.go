@@ -16,6 +16,7 @@ type CommentRepository interface {
 }
 
 type CommentService interface {
+	UpdateComment(ctx context.Context, actorID uuid.UUID, actorRole user.Role, commentID uuid.UUID, content string) error
 	CreateComment(ctx context.Context, comment *CreateComment) error
 	GetById(ctx context.Context, id uuid.UUID) (*Comment, error)
 	UpdateMyComment(ctx context.Context, userID uuid.UUID, commentID uuid.UUID, content string) error

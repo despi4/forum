@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"01.tomorrow-school.ai/git/amadiuly/forum/internal/db"
 	domain "01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/post"
@@ -31,16 +32,13 @@ func (r *PostRepo) Create(ctx context.Context, post *domain.Post) error {
 		post.ID = uuid.New()
 	}
 
-	title := strings.ToLower(post.Title)
-	content := strings.ToLower(post.Content)
-
 	query := `
 		insert into posts (id, author_id, category_id, title, content)
-		values (?, ?, ?, ?)
+		values (?, ?, ?, ?, ?)
 		returning id, author_id, category_id, title, content, created_at, updated_at;
 	`
 
-	err := db.QueryRowContext(ctx, query, post.ID, post.AuthorID, title, content).Scan(
+	err := db.QueryRowContext(ctx, query, post.ID, post.AuthorID, post.CategoryID, post.Title, post.Content).Scan(
 		&post.ID,
 		&post.AuthorID,
 		&post.CategoryID,
@@ -69,6 +67,7 @@ func (r *PostRepo) GetByID(ctx context.Context, id uuid.UUID) (*domain.Post, err
 	err := db.QueryRowContext(ctx, query, id).Scan(
 		&post.ID,
 		&post.AuthorID,
+		&post.CategoryID,
 		&post.Title,
 		&post.Content,
 		&post.CreatedAt,
@@ -147,13 +146,24 @@ func (r *PostRepo) List(ctx context.Context, filter domain.PostFilter) ([]domain
 
 	query, args := buildListPostsQuery(filter)
 
-	rows, err := db.QueryContext(ctx, query, args)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("get posts failed: %w", err)
 	}
 	defer rows.Close()
 
-	return nil, nil
+	posts := make([]domain.Post, 0)
+	for rows.Next() {
+		var post domain.Post
+		if err := rows.Scan(&post.ID, &post.AuthorID, &post.CategoryID, &post.Title, &post.Content, &post.CreatedAt, &post.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan post: %w", err)
+		}
+		posts = append(posts, post)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate posts: %w", err)
+	}
+	return posts, nil
 }
 
 func buildUpdatePostQuery(params domain.UpdatePost, id uuid.UUID) (string, []any, error) {
@@ -175,9 +185,10 @@ func buildUpdatePostQuery(params domain.UpdatePost, id uuid.UUID) (string, []any
 	}
 
 	if len(q.Set) == 0 {
-		return "", nil, fmt.Errorf("no fields to update post")
+		return "", nil, domain.ErrInvalidArgument
 	}
 
+	q.AddSet("updated_at = ?", time.Now().UTC())
 	q.AddWhere("id = ?", id)
 
 	sb.WriteString(q.BuildSet())
@@ -199,7 +210,14 @@ func buildListPostsQuery(filter domain.PostFilter) (string, []any) {
 
 	if filter.Search != nil && strings.TrimSpace(*filter.Search) != "" {
 		search := "%" + strings.TrimSpace(*filter.Search) + "%"
-		q.AddWhere("(username like ?)", search)
+		q.AddWhere("(title LIKE ? OR content LIKE ?)", search, search)
+	}
+
+	if filter.CategoryID != nil {
+		q.AddWhere("category_id = ?", *filter.CategoryID)
+	}
+	if filter.AuthorID != nil {
+		q.AddWhere("author_id = ?", *filter.AuthorID)
 	}
 
 	if filter.Limit <= 0 {
@@ -212,9 +230,9 @@ func buildListPostsQuery(filter domain.PostFilter) (string, []any) {
 
 	sb.WriteString(q.BuildWhere())
 	if filter.Sort == domain.PostSortCreatedAsc {
-		sb.WriteString("order by created_at asc, id desc")
+		sb.WriteString(" order by created_at asc, id desc")
 	} else {
-		sb.WriteString("order by created_at desc, id desc")
+		sb.WriteString(" order by created_at desc, id desc")
 	}
 	sb.WriteString(` limit ? offset ?;`)
 

@@ -16,6 +16,7 @@ type PostRepository interface {
 }
 
 type PostService interface {
+	UpdatePost(ctx context.Context, actorID uuid.UUID, actorRole user.Role, postID uuid.UUID, updatedPost UpdatePost) error
 	CreatePost(ctx context.Context, post *CreatePost) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Post, error)
 	UpdateMyPost(ctx context.Context, actorID uuid.UUID, postID uuid.UUID, updatedPost UpdatePost) error

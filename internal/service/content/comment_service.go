@@ -42,6 +42,9 @@ func (s *CommentService) CreateComment(ctx context.Context, comment *domain.Crea
 	}
 
 	err = s.commentRepo.Create(ctx, &newComment)
+	if err == nil {
+		comment.ID = newComment.ID
+	}
 	if err != nil {
 		return err
 	}
@@ -67,6 +70,10 @@ func (s *CommentService) GetById(ctx context.Context, id uuid.UUID) (*domain.Com
 }
 
 func (s *CommentService) UpdateMyComment(ctx context.Context, userID uuid.UUID, commentId uuid.UUID, content string) error {
+	return s.UpdateComment(ctx, userID, user.RoleUser, commentId, content)
+}
+
+func (s *CommentService) UpdateComment(ctx context.Context, userID uuid.UUID, actorRole user.Role, commentId uuid.UUID, content string) error {
 	if err := validBody(&content); err != nil {
 		return err
 	}
@@ -84,7 +91,7 @@ func (s *CommentService) UpdateMyComment(ctx context.Context, userID uuid.UUID, 
 		return domain.ErrCommentNotFound
 	}
 
-	if comment.UserID != userID {
+	if comment.UserID != userID && actorRole != user.RoleAdmin {
 		return domain.ErrForbidden
 	}
 
@@ -117,7 +124,7 @@ func (s *CommentService) DeleteComment(ctx context.Context, actorID uuid.UUID, a
 }
 
 func (s *CommentService) ListComments(ctx context.Context, postID uuid.UUID, filter domain.CommentFilter) ([]domain.Comment, error) {
-	if isNil := service.CheckUUID(postID); isNil {
+	if isNil := service.CheckUUID(postID); !isNil {
 		return nil, domain.ErrInvalidArgument
 	}
 
