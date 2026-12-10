@@ -1,0 +1,2052 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Forum HTTP API",
+    "version": "1.0.0",
+    "description": "Документация существующих HTTP-маршрутов форума. Операции изменения данных принимают JSON, а страницы чтения постов и профиля возвращают HTML. Отдельных JSON GET /posts, GET /posts/{id}, GET /comments/{id} и JSON-представления профиля сейчас нет.\n\n**Сессии.** Регистрация и вход устанавливают HttpOnly cookie `session_id` с Path=/, SameSite=Lax и сроком 24 часа. Защищённые операции требуют эту cookie. Обычный пользователь редактирует и удаляет свой контент, администратор — любой. Управление категориями доступно только администратору. Регистрация создаёт пользователя с ролью user; роль нельзя изменить через профиль.\n\n**JSON.** Требуется Content-Type: application/json; разрешён один объект, неизвестные поля отклоняются. Тело ограничено 1 MiB; ошибка чтения, включая превышение лимита, возвращается как 400, а неподходящий Content-Type — как 415. DELETE и POST /auth/logout не требуют тела.\n\n**Валидация.** UUID должен быть ненулевым. Длина текстов проверяется в UTF-8 байтах после указанной нормализации, а не в Unicode-символах. Такие ограничения описаны в полях и расширении x-utf8-byte-length. PUT поста и профиля обновляет только переданные ненулевые поля; null означает пропустить поле. Требуется хотя бы одно поле, отличное от null.\n\n**Проверка из браузера.** Откройте /docs на том же сервере и выполните POST /auth/login или POST /auth/register. Браузер сохранит cookie и будет отправлять её автоматически. HttpOnly cookie нельзя задать вручную через кнопку Authorize. Для curl используйте -c и -b с cookie-файлом."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Текущий сервер; порт задаётся настройкой PORT (по умолчанию 8080)."
+    }
+  ],
+  "security": [
+    {
+      "sessionCookie": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Auth",
+      "description": "Регистрация, вход, выход и смена пароля."
+    },
+    {
+      "name": "Posts",
+      "description": "Создание и изменение постов. Чтение — HTML-страницы в группе Pages."
+    },
+    {
+      "name": "Comments",
+      "description": "Создание и изменение комментариев."
+    },
+    {
+      "name": "Reactions",
+      "description": "Лайки, дизлайки и их переключение."
+    },
+    {
+      "name": "Profile",
+      "description": "Изменение и удаление собственного аккаунта."
+    },
+    {
+      "name": "Categories",
+      "description": "Открытый JSON-список; изменения доступны только администратору."
+    },
+    {
+      "name": "Pages",
+      "description": "Серверные HTML-страницы и перенаправления."
+    },
+    {
+      "name": "Documentation",
+      "description": "Спецификация и Swagger UI."
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "operationId": "redirectHome",
+        "summary": "Переход на главную",
+        "description": "Перенаправляет точный корневой URL на /home.",
+        "responses": {
+          "303": {
+            "$ref": "#/components/responses/RedirectHome"
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/register": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "operationId": "registerPage",
+        "summary": "Регистрация — HTML",
+        "description": "Для гостя отображается форма; действующая сессия перенаправляет на /home.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HTMLPage"
+          },
+          "303": {
+            "$ref": "#/components/responses/RedirectHome"
+          },
+          "500": {
+            "$ref": "#/components/responses/PageInternalError"
+          }
+        },
+        "security": [
+          {},
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "register",
+        "summary": "Зарегистрироваться",
+        "description": "Создаёт пользователя с ролью user и сразу устанавливает cookie сессии.",
+        "responses": {
+          "201": {
+            "description": "Пользователь зарегистрирован, сессия создана.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationResponse"
+                },
+                "example": {
+                  "message": "registered succesfully",
+                  "user_id": "d6e4a919-279b-46c7-bbb1-902d4bc687c2"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/SessionCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              },
+              "example": {
+                "username": "alice",
+                "email": "alice@example.com",
+                "password": "secret123"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "operationId": "loginPage",
+        "summary": "Вход — HTML",
+        "description": "Для гостя отображается форма; действующая сессия перенаправляет на /home.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HTMLPage"
+          },
+          "303": {
+            "$ref": "#/components/responses/RedirectHome"
+          },
+          "500": {
+            "$ref": "#/components/responses/PageInternalError"
+          }
+        },
+        "security": [
+          {},
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "login",
+        "summary": "Войти",
+        "description": "Вход по имени пользователя или email. Создаёт дополнительную сессию; существующие сессии остаются действительными.",
+        "responses": {
+          "200": {
+            "description": "Вход выполнен.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationResponse"
+                },
+                "example": {
+                  "message": "logged in successfully",
+                  "user_id": "d6e4a919-279b-46c7-bbb1-902d4bc687c2"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/SessionCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              },
+              "example": {
+                "usernameOrEmail": "alice",
+                "password": "secret123"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "logout",
+        "summary": "Выйти",
+        "description": "Удаляет только текущую сессию и очищает cookie. Тело запроса не требуется.",
+        "responses": {
+          "200": {
+            "description": "Выход выполнен.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                },
+                "example": {
+                  "message": "logged out successfully"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/ExpiredSessionCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/profile/change-password": {
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "changePassword",
+        "summary": "Изменить пароль",
+        "description": "Проверяет текущий пароль, меняет его, удаляет все предыдущие сессии пользователя и создаёт новую сессию в Set-Cookie.",
+        "responses": {
+          "200": {
+            "description": "Пароль изменён.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                },
+                "example": {
+                  "message": "password changed successfully"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/SessionCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              },
+              "example": {
+                "oldPassword": "secret123",
+                "newPassword": "newsecret123"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "operationId": "homePage",
+        "summary": "Лента постов — HTML",
+        "description": "Публичная лента. Фильтры совмещаются по AND. Пагинация представлена ссылками Previous/Next в HTML. Невалидная сессия на этой странице обрабатывается как гостевой доступ.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HTMLPage"
+          },
+          "400": {
+            "$ref": "#/components/responses/HTMLBadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/HTMLNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/PageInternalError"
+          }
+        },
+        "security": [
+          {},
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "$ref": "#/components/parameters/CategoryFilter"
+          },
+          {
+            "$ref": "#/components/parameters/AuthorFilter"
+          },
+          {
+            "$ref": "#/components/parameters/PostSort"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ]
+      }
+    },
+    "/profile": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "operationId": "profilePage",
+        "summary": "Собственный профиль — HTML",
+        "description": "Страница профиля текущего пользователя. JSON-представление не предоставляется.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HTMLPage"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/HTMLNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/PageInternalError"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Profile"
+        ],
+        "operationId": "updateProfile",
+        "summary": "Обновить профиль",
+        "description": "Частично обновляет username, email и visibility. Пустой объект или только null возвращают 400. Роль и пароль этим маршрутом изменить нельзя.",
+        "responses": {
+          "200": {
+            "description": "Профиль обновлён.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                },
+                "example": {
+                  "message": "profile updated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileRequest"
+              },
+              "example": {
+                "username": "alice_new",
+                "email": "alice_new@example.com",
+                "visibility": "private"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Profile"
+        ],
+        "operationId": "deleteProfile",
+        "summary": "Удалить аккаунт",
+        "description": "Удаляет собственный аккаунт вместе с его сессиями, постами, комментариями и реакциями. Очищает cookie. Тело запроса не требуется.",
+        "responses": {
+          "204": {
+            "description": "Аккаунт удалён; тело отсутствует.",
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/ExpiredSessionCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/post": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "operationId": "createPostPage",
+        "summary": "Форма создания поста — HTML",
+        "description": "Требует сессию; возвращает форму с категориями из базы.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HTMLPage"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/HTMLNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/PageInternalError"
+          }
+        }
+      }
+    },
+    "/post/{id}": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "operationId": "postDetailPage",
+        "summary": "Пост с комментариями — HTML",
+        "description": "Публичная HTML-страница с автором, категорией, счётчиками реакций и страницей комментариев. Комментарии сортируются по числу лайков по убыванию, затем created_at и id по убыванию. Автор и администратор видят кнопки управления своим или любым контентом соответственно.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HTMLPage"
+          },
+          "400": {
+            "$ref": "#/components/responses/PostPageBadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/HTMLNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/PageInternalError"
+          }
+        },
+        "security": [
+          {},
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceID"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ]
+      }
+    },
+    "/posts": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "operationId": "createPost",
+        "summary": "Создать пост",
+        "description": "Автор берётся из текущей сессии; categoryID должен ссылаться на существующую категорию.",
+        "responses": {
+          "201": {
+            "description": "Пост создан.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedResource"
+                },
+                "example": {
+                  "id": "d6e4a919-279b-46c7-bbb1-902d4bc687c2"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "description": "HTML-страница созданного поста.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "/post/d6e4a919-279b-46c7-bbb1-902d4bc687c2"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePostRequest"
+              },
+              "example": {
+                "title": "A new topic",
+                "content": "A longer body of text for discussion.",
+                "categoryID": "8d47d55c-5b64-4c15-8d78-3a877468cb01"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceID"
+        }
+      ],
+      "put": {
+        "tags": [
+          "Posts"
+        ],
+        "operationId": "updatePost",
+        "summary": "Изменить пост",
+        "description": "Автор или администратор. Частичное обновление; хотя бы одно поле должно отличаться от null.",
+        "responses": {
+          "200": {
+            "description": "Пост обновлён.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                },
+                "example": {
+                  "message": "post updated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePostRequest"
+              },
+              "example": {
+                "title": "Updated topic"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "operationId": "deletePost",
+        "summary": "Удалить пост",
+        "description": "Автор или администратор. Связанные комментарии и реакции удаляются каскадно. Тело запроса не требуется.",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/posts/{id}/comments": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceID"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Comments"
+        ],
+        "operationId": "createComment",
+        "summary": "Добавить комментарий",
+        "description": "id — UUID поста. Автор комментария берётся из сессии.",
+        "responses": {
+          "201": {
+            "description": "Комментарий создан.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedResource"
+                },
+                "example": {
+                  "id": "d6e4a919-279b-46c7-bbb1-902d4bc687c2"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentRequest"
+              },
+              "example": {
+                "content": "This is a useful discussion."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/comments/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceID"
+        }
+      ],
+      "put": {
+        "tags": [
+          "Comments"
+        ],
+        "operationId": "updateComment",
+        "summary": "Изменить комментарий",
+        "description": "Автор комментария или администратор.",
+        "responses": {
+          "200": {
+            "description": "Комментарий обновлён.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                },
+                "example": {
+                  "message": "comment updated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentRequest"
+              },
+              "example": {
+                "content": "An updated and useful comment."
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Comments"
+        ],
+        "operationId": "deleteComment",
+        "summary": "Удалить комментарий",
+        "description": "Автор комментария или администратор. Реакции комментария удаляются каскадно. Тело запроса не требуется.",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/posts/{id}/reaction": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceID"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Reactions"
+        ],
+        "operationId": "setPostReaction",
+        "summary": "Реакция на пост",
+        "description": "1 ставит лайк, -1 ставит дизлайк. Повтор той же реакции снимает её, противоположная заменяет текущую. 0 снимает реакцию явно; если её нет, это успешная операция. Возвращает общие счётчики и новую реакцию текущего пользователя. Любой вошедший пользователь может реагировать, в том числе на свой контент.",
+        "responses": {
+          "200": {
+            "description": "Реакция обработана.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReactionResponse"
+                },
+                "example": {
+                  "likes": 1,
+                  "dislikes": 0,
+                  "type": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactionRequest"
+              },
+              "example": {
+                "type": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/comments/{id}/reaction": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceID"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Reactions"
+        ],
+        "operationId": "setCommentReaction",
+        "summary": "Реакция на комментарий",
+        "description": "1 ставит лайк, -1 ставит дизлайк. Повтор той же реакции снимает её, противоположная заменяет текущую. 0 снимает реакцию явно; если её нет, это успешная операция. Возвращает общие счётчики и новую реакцию текущего пользователя. Любой вошедший пользователь может реагировать, в том числе на свой контент.",
+        "responses": {
+          "200": {
+            "description": "Реакция обработана.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReactionResponse"
+                },
+                "example": {
+                  "likes": 1,
+                  "dislikes": 0,
+                  "type": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactionRequest"
+              },
+              "example": {
+                "type": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/categories": {
+      "get": {
+        "tags": [
+          "Categories"
+        ],
+        "operationId": "listCategories",
+        "summary": "Список категорий — JSON",
+        "description": "Публичный список без пагинации, отсортированный по created_at и id по убыванию. Имена полей JSON: ID, Name, CreatedAt.",
+        "responses": {
+          "200": {
+            "description": "Категории; при отсутствии — пустой массив.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryList"
+                },
+                "example": [
+                  {
+                    "ID": "8d47d55c-5b64-4c15-8d78-3a877468cb01",
+                    "Name": "General",
+                    "CreatedAt": "2026-12-11T12:00:00Z"
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {},
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Search"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Categories"
+        ],
+        "operationId": "createCategory",
+        "summary": "Создать категорию",
+        "description": "Только администратор. Возвращает сообщение об успехе; UUID можно получить через GET /categories?search=имя.",
+        "responses": {
+          "201": {
+            "description": "Категория создана.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                },
+                "example": {
+                  "message": "category created"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryRequest"
+              },
+              "example": {
+                "name": "Games"
+              }
+            }
+          }
+        },
+        "x-required-role": "admin"
+      }
+    },
+    "/categories/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceID"
+        }
+      ],
+      "put": {
+        "tags": [
+          "Categories"
+        ],
+        "operationId": "updateCategory",
+        "summary": "Переименовать категорию",
+        "description": "Только администратор.",
+        "responses": {
+          "200": {
+            "description": "Категория обновлена.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                },
+                "example": {
+                  "message": "category updated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryRequest"
+              },
+              "example": {
+                "name": "Updated category"
+              }
+            }
+          }
+        },
+        "x-required-role": "admin"
+      },
+      "delete": {
+        "tags": [
+          "Categories"
+        ],
+        "operationId": "deleteCategory",
+        "summary": "Удалить категорию",
+        "description": "Только администратор. Удаляет категорию и каскадно все её посты, комментарии и реакции. Тело запроса не требуется.",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "x-required-role": "admin"
+      }
+    },
+    "/admin/categories": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "operationId": "adminCategoriesPage",
+        "summary": "Управление категориями — HTML",
+        "description": "Страница управления категориями для администратора.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HTMLPage"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/HTMLNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/PageInternalError"
+          }
+        },
+        "x-required-role": "admin"
+      }
+    },
+    "/docs": {
+      "get": {
+        "tags": [
+          "Documentation"
+        ],
+        "operationId": "swaggerUI",
+        "summary": "Swagger UI",
+        "description": "Интерактивная документация текущего сервера. JS и CSS Swagger UI загружаются с CDN; требуется доступ к cdn.jsdelivr.net.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HTMLPage"
+          }
+        },
+        "security": []
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": [
+          "Documentation"
+        ],
+        "operationId": "openAPIDocument",
+        "summary": "Скачать OpenAPI",
+        "description": "Каноническая спецификация OpenAPI 3.1.0 в JSON. Файл встроен в Go-бинарник.",
+        "responses": {
+          "200": {
+            "description": "Документ OpenAPI.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "openapi",
+                    "info",
+                    "paths",
+                    "components"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session_id",
+        "description": "UUID сессии из Set-Cookie при входе или регистрации. В браузере войдите через POST /auth/login на том же сервере; cookie HttpOnly отправляется автоматически."
+      }
+    },
+    "schemas": {
+      "UUID": {
+        "type": "string",
+        "format": "uuid",
+        "not": {
+          "const": "00000000-0000-0000-0000-000000000000"
+        },
+        "description": "Ненулевой UUID.",
+        "examples": [
+          "8d47d55c-5b64-4c15-8d78-3a877468cb01"
+        ]
+      },
+      "Username": {
+        "type": "string",
+        "description": "После TrimSpace и приведения к нижнему регистру: 3–35 ASCII-символов, только A-Z, a-z, 0-9, _ и -.",
+        "x-utf8-byte-length": {
+          "minimum": 3,
+          "maximum": 35
+        },
+        "examples": [
+          "alice"
+        ]
+      },
+      "RegistrationEmail": {
+        "type": "string",
+        "description": "После TrimSpace и нижнего регистра: 6–50 UTF-8 байт, ASCII-адрес с доменной зоной из 2–50 латинских букв; проверяется регулярным выражением сервиса регистрации.",
+        "x-utf8-byte-length": {
+          "minimum": 6,
+          "maximum": 50
+        },
+        "examples": [
+          "alice@example.com"
+        ]
+      },
+      "ProfileEmail": {
+        "type": "string",
+        "description": "После TrimSpace и нижнего регистра: 6–50 UTF-8 байт; одиночный адрес, принимаемый net/mail.ParseAddress, без display name.",
+        "x-utf8-byte-length": {
+          "minimum": 6,
+          "maximum": 50
+        },
+        "examples": [
+          "alice@example.com"
+        ]
+      },
+      "NewPassword": {
+        "type": "string",
+        "writeOnly": true,
+        "description": "Непустой пароль: TrimSpace используется для проверки длины 6–50 UTF-8 байт. Сам пароль хешируется без обрезки пробелов.",
+        "x-utf8-byte-length": {
+          "minimum": 6,
+          "maximum": 50
+        },
+        "examples": [
+          "secret123"
+        ]
+      },
+      "PostTitle": {
+        "type": "string",
+        "description": "5–50 UTF-8 байт после TrimSpace и Capitalize: текст приводится к нижнему регистру, первая ASCII-буква становится заглавной.",
+        "x-utf8-byte-length": {
+          "minimum": 5,
+          "maximum": 50
+        },
+        "examples": [
+          "A new topic"
+        ]
+      },
+      "PostContent": {
+        "type": "string",
+        "description": "10–400 UTF-8 байт после TrimSpace; регистр сохраняется.",
+        "x-utf8-byte-length": {
+          "minimum": 10,
+          "maximum": 400
+        },
+        "examples": [
+          "A longer body of text for discussion."
+        ]
+      },
+      "CommentContent": {
+        "type": "string",
+        "description": "10–300 UTF-8 байт после TrimSpace.",
+        "x-utf8-byte-length": {
+          "minimum": 10,
+          "maximum": 300
+        },
+        "examples": [
+          "This is a useful discussion."
+        ]
+      },
+      "CategoryName": {
+        "type": "string",
+        "description": "Непустое имя, максимум 80 UTF-8 байт после TrimSpace, затем Capitalize (нижний регистр и заглавная первая ASCII-буква). Имя уникально после этой нормализации.",
+        "x-utf8-byte-length": {
+          "minimum": 1,
+          "maximum": 80
+        },
+        "examples": [
+          "Technology"
+        ]
+      },
+      "Visibility": {
+        "type": "string",
+        "enum": [
+          "public",
+          "private"
+        ],
+        "description": "Сохраняемая настройка профиля. Посты и комментарии остаются общедоступными."
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          },
+          "email": {
+            "$ref": "#/components/schemas/RegistrationEmail"
+          },
+          "password": {
+            "$ref": "#/components/schemas/NewPassword"
+          }
+        },
+        "required": [
+          "username",
+          "email",
+          "password"
+        ]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "usernameOrEmail": {
+            "type": "string",
+            "description": "Имя пользователя или email; пробелы по краям удаляются, регистр игнорируется.",
+            "examples": [
+              "alice"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Исходный пароль без изменения регистра и пробелов.",
+            "examples": [
+              "secret123"
+            ]
+          }
+        },
+        "required": [
+          "usernameOrEmail",
+          "password"
+        ]
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "oldPassword": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Текущий пароль.",
+            "examples": [
+              "secret123"
+            ]
+          },
+          "newPassword": {
+            "$ref": "#/components/schemas/NewPassword"
+          }
+        },
+        "required": [
+          "oldPassword",
+          "newPassword"
+        ]
+      },
+      "CreatePostRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "$ref": "#/components/schemas/PostTitle"
+          },
+          "content": {
+            "$ref": "#/components/schemas/PostContent"
+          },
+          "categoryID": {
+            "$ref": "#/components/schemas/UUID"
+          }
+        },
+        "required": [
+          "title",
+          "content",
+          "categoryID"
+        ]
+      },
+      "CommentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/CommentContent"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "CategoryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/CategoryName"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ReactionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "integer",
+            "enum": [
+              -1,
+              0,
+              1
+            ],
+            "description": "1 = лайк, -1 = дизлайк, 0 = снять. Повтор той же реакции тоже снимает её.",
+            "examples": [
+              1
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "UpdatePostRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostTitle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "categoryID": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UUID"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "title"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "required": [
+              "content"
+            ],
+            "properties": {
+              "content": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "required": [
+              "categoryID"
+            ],
+            "properties": {
+              "categoryID": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Хотя бы одно поле должно быть передано и отлично от null; null игнорируется."
+      },
+      "UpdateProfileRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Username"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileEmail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Visibility"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "username"
+            ],
+            "properties": {
+              "username": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "required": [
+              "email"
+            ],
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "required": [
+              "visibility"
+            ],
+            "properties": {
+              "visibility": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Хотя бы одно поле должно быть передано и отлично от null; null игнорируется."
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Сообщение об ошибке."
+          },
+          "error_code": {
+            "type": "integer",
+            "description": "HTTP-статус ответа.",
+            "examples": [
+              400
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "error_code"
+        ]
+      },
+      "Message": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "AuthenticationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "user_id": {
+            "$ref": "#/components/schemas/UUID"
+          }
+        },
+        "required": [
+          "message",
+          "user_id"
+        ]
+      },
+      "CreatedResource": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "ReactionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "likes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dislikes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "type": {
+            "type": "integer",
+            "enum": [
+              -1,
+              0,
+              1
+            ],
+            "description": "Текущая реакция вызывающего пользователя после операции; 0 — отсутствует."
+          }
+        },
+        "required": [
+          "likes",
+          "dislikes",
+          "type"
+        ]
+      },
+      "Category": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ID": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "CreatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "JSON сохраняет имена экспортированных полей Go: ID, Name, CreatedAt (с заглавных букв).",
+        "required": [
+          "ID",
+          "Name",
+          "CreatedAt"
+        ]
+      },
+      "CategoryList": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Category"
+        }
+      },
+      "HTML": {
+        "type": "string",
+        "description": "Готовый HTML-документ.",
+        "examples": [
+          "<!DOCTYPE html><html lang=\"en\"><body>HackMe</body></html>"
+        ]
+      }
+    },
+    "parameters": {
+      "ResourceID": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "UUID ресурса, указанного в пути.",
+        "schema": {
+          "$ref": "#/components/schemas/UUID"
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "description": "Количество записей на HTML-странице. Пустое значение использует значение по умолчанию.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 10
+        }
+      },
+      "Offset": {
+        "name": "offset",
+        "in": "query",
+        "description": "Число пропускаемых записей. Пустое значение использует 0.",
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "Search": {
+        "name": "search",
+        "in": "query",
+        "description": "Подстрока; по краям удаляются пробелы. Для /home ищет title или content, для /categories — имя категории. Символы % и _ работают как шаблоны SQL LIKE.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "technology"
+      },
+      "CategoryFilter": {
+        "name": "category",
+        "in": "query",
+        "description": "Ненулевой UUID категории; отсутствие или пустое значение отключает фильтр.",
+        "schema": {
+          "$ref": "#/components/schemas/UUID"
+        }
+      },
+      "AuthorFilter": {
+        "name": "author",
+        "in": "query",
+        "description": "Ненулевой UUID автора; отсутствие или пустое значение отключает фильтр.",
+        "schema": {
+          "$ref": "#/components/schemas/UUID"
+        }
+      },
+      "PostSort": {
+        "name": "sort",
+        "in": "query",
+        "description": "Порядок постов по created_at. Отсутствие или пустое значение выбирает created_desc; при равных датах id сортируется по убыванию.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "created_desc",
+            "created_asc"
+          ],
+          "default": "created_desc"
+        }
+      }
+    },
+    "headers": {
+      "SessionCookie": {
+        "description": "Новая сессия на 24 часа: session_id=<uuid>; Path=/; Expires=<HTTP-date>; HttpOnly; SameSite=Lax.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "session_id=d6e4a919-279b-46c7-bbb1-902d4bc687c2; Path=/; Expires=Sat, 12 Dec 2026 12:00:00 GMT; HttpOnly; SameSite=Lax"
+      },
+      "ExpiredSessionCookie": {
+        "description": "Удаляет cookie сессии: session_id=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "session_id=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+      },
+      "HomeLocation": {
+        "description": "Переход на главную страницу.",
+        "schema": {
+          "type": "string",
+          "const": "/home"
+        },
+        "example": "/home"
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Некорректное JSON-тело, UUID, поля или значения.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "invalid argument",
+              "error_code": 400
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Cookie сессии отсутствует, некорректна или истекла; для входа также неверные учётные данные.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Unathorized: no session cookie",
+              "error_code": 401
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Недостаточно прав: требуется авторство или роль администратора.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Forbidden",
+              "error_code": 403
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Запрашиваемый ресурс или связанная категория не найдены.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "post not found",
+              "error_code": 404
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Имя пользователя, email или категория уже существуют.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "user already exists",
+              "error_code": 409
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Нужен Content-Type: application/json.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Content-Type must be application/json",
+              "error_code": 415
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Внутренняя ошибка сервера.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Internal Server Error",
+              "error_code": 500
+            }
+          }
+        }
+      },
+      "HTMLPage": {
+        "description": "HTML-страница.",
+        "content": {
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HTML"
+            }
+          }
+        }
+      },
+      "HTMLBadRequest": {
+        "description": "Некорректные параметры страницы; HTML с ошибкой.",
+        "content": {
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HTML"
+            }
+          }
+        }
+      },
+      "PostPageBadRequest": {
+        "description": "Некорректный UUID пути возвращает JSON; некорректная пагинация — HTML.",
+        "content": {
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HTML"
+            }
+          },
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "invalid ID",
+              "error_code": 400
+            }
+          }
+        }
+      },
+      "HTMLNotFound": {
+        "description": "HTML-страница: ресурс не найден.",
+        "content": {
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HTML"
+            }
+          }
+        }
+      },
+      "PageInternalError": {
+        "description": "Ошибка получения данных страницы (HTML) или выполнения шаблона (text/plain).",
+        "content": {
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HTML"
+            }
+          },
+          "text/plain": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Internal Server Error\n"
+          }
+        }
+      },
+      "RedirectHome": {
+        "description": "Перенаправление на /home.",
+        "headers": {
+          "Location": {
+            "$ref": "#/components/headers/HomeLocation"
+          }
+        },
+        "content": {
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HTML"
+            }
+          }
+        }
+      },
+      "NoContent": {
+        "description": "Операция выполнена; тело ответа отсутствует."
+      }
+    }
+  }
+}

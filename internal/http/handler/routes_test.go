@@ -358,3 +358,14 @@ func TestInvalidContentRequests(t *testing.T) {
 	f.request("POST", "/posts/"+uuid.NewString()+"/reaction", `{"type":1}`, cookie, 404)
 	f.request("POST", "/posts", "", cookie, 415)
 }
+
+func TestAPIDocumentationIsPublic(t *testing.T) {
+	f := newForum(t)
+	page := f.request("GET", "/docs", "", nil, 200)
+	requireContains(t, page.Body.String(), "SwaggerUIBundle", "/openapi.json", "withCredentials: true", "validatorUrl: null")
+	spec := decode[map[string]any](t, f.request("GET", "/openapi.json", "", nil, 200))
+	if spec["openapi"] != "3.1.0" {
+		t.Fatal("incorrect OpenAPI document")
+	}
+	f.request("GET", "/docs/private-file", "", nil, 404)
+}

@@ -36,6 +36,19 @@ existing account, run this against the configured database (replace the username
 sqlite3 data/forum.db "UPDATE users SET role = 'admin' WHERE username = 'your_username';"
 ```
 
+## API documentation
+
+OpenAPI 3.1.0: [docs/openapi.json](docs/openapi.json).
+After starting the server, open [Swagger UI](http://localhost:8080/docs) or
+[download the specification](http://localhost:8080/openapi.json).
+Swagger UI loads its JS/CSS from a pinned CDN version and uses the current
+server's session cookie. Log in through `POST /auth/login` in the UI before
+trying protected operations.
+
+See [docs/README.md](docs/README.md) for curl examples, cookie authentication,
+request validation, permissions and response formats. The specification covers
+JSON actions and HTML page routes, including their different error formats.
+
 ## HTTP endpoints
 
 Mutation endpoints accept `Content-Type: application/json` and use the

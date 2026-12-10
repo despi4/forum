@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 
+	"01.tomorrow-school.ai/git/amadiuly/forum/docs"
 	"01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/auth"
 	"01.tomorrow-school.ai/git/amadiuly/forum/internal/domain/user"
 	"01.tomorrow-school.ai/git/amadiuly/forum/internal/http/middleware"
@@ -10,6 +11,7 @@ import (
 
 func NewRouter(authSvc auth.AuthService, h *Handler, authHandler *AuthHandler) http.Handler {
 	router := http.NewServeMux()
+	docs.RegisterRoutes(router)
 	public := func(pattern string, fn http.HandlerFunc) {
 		router.Handle(pattern, middleware.AuthMiddleware(authSvc, fn, true))
 	}
